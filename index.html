@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>互动烟花秀</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:#000;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+canvas{display:block}
+
+/* ===== 通用覆盖层 ===== */
+.overlay{
+  position:fixed;inset:0;z-index:100;
+  display:flex;align-items:center;justify-content:center;
+  flex-direction:column;
+  background:#000;
+}
+.hidden{display:none !important}
+
+/* ===== 阶段一：跑代码 5s 动画 ===== */
+#boot{
+  font-family:"SF Mono",Menlo,Consolas,"Courier New",monospace;
+  color:#7fe6c4;
+}
+.boot-box{
+  width:min(560px,86vw);
+}
+.terminal{
+  min-height:210px;
+  line-height:1.9;
+  font-size:15px;
+  letter-spacing:.3px;
+  white-space:pre-wrap;
+}
+.terminal .line{opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s}
+.terminal .line.show{opacity:1;transform:translateY(0)}
+.terminal .ok{color:#57e6a9}
+.terminal .dim{color:#5f7d74}
+.terminal .cursor{
+  display:inline-block;width:8px;height:15px;background:#7fe6c4;
+  vertical-align:-2px;animation:blink 1s steps(1) infinite;
+}
+@keyframes blink{50%{opacity:0}}
+.boot-progress{
+  margin-top:22px;
+}
+.boot-progress .bar{
+  height:6px;border-radius:999px;
+  background:rgba(127,230,196,.14);
+  overflow:hidden;border:1px solid rgba(127,230,196,.25);
+}
+.boot-progress .bar > i{
+  display:block;height:100%;width:0%;
+  border-radius:999px;
+  background:linear-gradient(90deg,#2fd89a,#7fe6c4);
+  box-shadow:0 0 12px rgba(127,230,196,.6);
+  transition:width .1s linear;
+}
+.boot-progress .meta{
+  margin-top:10px;display:flex;justify-content:space-between;
+  font-size:12px;color:#5f7d74;letter-spacing:.5px;
+}
+.boot-percent{color:#7fe6c4}
+
+/* ===== 阶段二：开发者验证 ===== */
+.glass{
+  position:relative;
+  background:linear-gradient(160deg, rgba(255,255,255,.28), rgba(255,255,255,.10) 45%, rgba(255,255,255,.20));
+  backdrop-filter:blur(20px) saturate(180%);
+  -webkit-backdrop-filter:blur(20px) saturate(180%);
+  border:1px solid rgba(255,255,255,.28);
+  box-shadow:
+    0 10px 34px rgba(0,0,0,.45),
+    0 2px 8px rgba(0,0,0,.30),
+    inset 0 1px 1px rgba(255,255,255,.55),
+    inset 0 -1px 1px rgba(255,255,255,.12);
+  border-radius:26px;
+  color:#fff;
+  isolation:isolate;
+}
+#gate{background:radial-gradient(120% 100% at 50% 0%, #0b1220 0%, #000 70%)}
+.gate-card{
+  width:min(380px,86vw);
+  padding:34px 30px 30px;
+  text-align:center;
+  overflow:hidden;
+}
+.gate-card::before{
+  content:"";position:absolute;top:0;left:6%;right:6%;height:45%;
+  background:linear-gradient(180deg, rgba(255,255,255,.30), rgba(255,255,255,0));
+  border-radius:26px 26px 40% 40% / 26px 26px 100% 100%;
+  pointer-events:none;z-index:-1;
+}
+.gate-card h2{
+  font-size:22px;font-weight:700;letter-spacing:2px;
+  text-shadow:0 1px 6px rgba(0,0,0,.35);
+}
+.gate-card .sub{
+  margin-top:6px;font-size:12px;letter-spacing:3px;
+  opacity:.6;text-transform:uppercase;
+}
+.gate-card .lock{
+  margin:18px auto 0;width:46px;height:46px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);
+  font-size:20px;
+}
+#pwd{
+  width:100%;margin-top:22px;
+  padding:13px 16px;border-radius:14px;
+  border:1px solid rgba(255,255,255,.25);
+  background:rgba(0,0,0,.28);color:#fff;
+  font-size:18px;letter-spacing:6px;text-align:center;
+  outline:none;
+  font-family:inherit;
+}
+#pwd::placeholder{color:rgba(255,255,255,.35);letter-spacing:2px;font-size:14px}
+#pwd:focus{border-color:rgba(127,208,255,.6)}
+#unlockBtn{
+  width:100%;margin-top:16px;padding:13px 0;
+  border:none;border-radius:14px;cursor:pointer;
+  font-size:15px;letter-spacing:3px;color:#fff;font-family:inherit;
+  background:linear-gradient(180deg,#ff8a8a,#ff4d4d);
+  border-color:rgba(255,255,255,.45);
+  box-shadow:0 4px 14px rgba(255,77,77,.45),inset 0 1px 0 rgba(255,255,255,.55);
+  transition:transform .15s;
+}
+#unlockBtn:active{transform:scale(.97)}
+#msg{
+  margin-top:14px;min-height:18px;font-size:13px;color:#ff8a8a;letter-spacing:1px;
+}
+#gate.shake{animation:shake .4s}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  20%{transform:translateX(-10px)}
+  40%{transform:translateX(10px)}
+  60%{transform:translateX(-7px)}
+  80%{transform:translateX(7px)}
+}
+
+/* ===== 进入后的界面 ===== */
+.date-label{
+  position:fixed;top:16px;left:16px;z-index:10;
+  padding:8px 16px 8px 14px;display:flex;align-items:center;gap:9px;
+  user-select:none;white-space:nowrap;
+}
+.date-label .dot{
+  width:7px;height:7px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 30% 30%,#fff,#7fd0ff 60%,#2f8fd8);
+  box-shadow:0 0 8px rgba(127,208,255,.9),0 0 16px rgba(127,208,255,.45);
+}
+.date-main{font-size:17px;font-weight:600;letter-spacing:.6px;text-shadow:0 1px 6px rgba(0,0,0,.35);font-variant-numeric:tabular-nums}
+.date-sub{font-size:12px;opacity:.72;letter-spacing:.5px;font-weight:400}
+.control-panel{
+  position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10;
+  padding:9px 11px;display:flex;gap:8px;
+}
+button{
+  padding:7px 18px;border:1px solid transparent;border-radius:999px;cursor:pointer;
+  font-size:14px;font-family:inherit;letter-spacing:.5px;
+  transition:all .25s cubic-bezier(.34,1.56,.64,1);
+  -webkit-tap-highlight-color:transparent;
+}
+.btn-active{
+  background:linear-gradient(180deg,#ff8a8a,#ff4d4d);color:#fff;
+  border-color:rgba(255,255,255,.45);
+  box-shadow:0 4px 14px rgba(255,77,77,.45),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 6px rgba(180,0,0,.35);
+}
+.btn-normal{
+  background:rgba(255,255,255,.10);color:rgba(255,255,255,.86);
+  border-color:rgba(255,255,255,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+button:hover{transform:translateY(-1px)}
+.credit{
+  position:fixed;right:16px;top:16px;z-index:10;
+  padding:8px 14px;display:flex;align-items:center;gap:8px;
+  font-size:12px;color:rgba(255,255,255,.85);letter-spacing:.5px;
+  user-select:none;white-space:nowrap;
+}
+.credit .cls{opacity:.55;font-size:11px}
+.credit .sep{opacity:.3}
+@media (max-width:520px){
+  .date-label{top:78px;left:12px}
+  .control-panel{top:12px}
+  .credit{right:12px;top:78px;font-size:11px;gap:6px;padding:7px 12px}
+}
+</style>
+</head>
+<body>
+
+<!-- 阶段一：5 秒跑代码动画 -->
+<div class="overlay" id="boot">
+  <div class="boot-box">
+    <div class="terminal" id="term"></div>
+    <div class="boot-progress">
+      <div class="bar"><i id="bootBar"></i></div>
+      <div class="meta">
+        <span>RUNNING DEV ENVIRONMENT</span>
+        <span class="boot-percent" id="bootPercent">0%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 阶段二：开发者验证 -->
+<div class="overlay hidden" id="gate">
+  <div class="gate-card glass">
+    <div class="lock">🔒</div>
+    <h2>开发者验证</h2>
+    <div class="sub">Developer Access</div>
+    <input id="pwd" type="password" inputmode="numeric" autocomplete="off" placeholder="请输入开发密码" maxlength="6">
+    <button id="unlockBtn">进 入</button>
+    <div id="msg"></div>
+  </div>
+</div>
+
+<!-- 进入后的界面 -->
+<div class="date-label glass hidden" id="dateLabel">
+  <span class="dot"></span>
+  <span class="date-main" id="dateMain">12.30</span>
+  <span class="date-sub" id="dateSub">周三</span>
+</div>
+<div class="control-panel glass hidden" id="panel">
+  <button id="btnInteractive" class="btn-active">互动</button>
+  <button id="btnAuto" class="btn-normal">自动</button>
+</div>
+<div class="credit glass hidden" id="credit">
+  <span class="cls">四九班</span>
+  <span>王帅越 · 制作</span>
+  <span class="sep">|</span>
+  <span>郭嘉程 · 指导</span>
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+/* ========== 密码 ========== */
+const DEV_PWD = '261231';
+
+/* ========== 阶段一：5 秒跑代码动画 ========== */
+const BOOT_MS = 5000;
+const boot = document.getElementById('boot');
+const term = document.getElementById('term');
+const bootBar = document.getElementById('bootBar');
+const bootPercent = document.getElementById('bootPercent');
+
+const bootLines = [
+  ['$ dev-shell v1.0.0', 'dim'],
+  ['> 初始化运行环境 ............ OK', 'ok'],
+  ['> 加载烟花引擎 .............. OK', 'ok'],
+  ['> 绑定粒子系统 .............. OK', 'ok'],
+  ['> 液态玻璃渲染校验 .......... OK', 'ok'],
+  ['> 安全预检 .................. 通过', 'ok'],
+  ['> 进入开发者验证流程 ...', ''],
+];
+
+// 逐行弹出
+bootLines.forEach((line, i) => {
+  setTimeout(() => {
+    const div = document.createElement('div');
+    div.className = 'line show' + (line[1] ? ' ' + line[1] : '');
+    div.textContent = line[0];
+    term.appendChild(div);
+    if (i === bootLines.length - 1) {
+      const cur = document.createElement('span');
+      cur.className = 'cursor';
+      term.appendChild(cur);
+    }
+  }, i * 700);
+});
+
+// 进度条 5 秒匀速走完
+const t0 = performance.now();
+let bootTimer = setInterval(() => {
+  const p = Math.min((performance.now() - t0) / BOOT_MS, 1);
+  bootBar.style.width = (p * 100).toFixed(0) + '%';
+  bootPercent.textContent = (p * 100).toFixed(0) + '%';
+  if (p >= 1) {
+    clearInterval(bootTimer);
+    setTimeout(showGate, 200);
+  }
+}, 50);
+
+/* ========== 阶段二：开发者验证 ========== */
+const gate = document.getElementById('gate');
+const pwd = document.getElementById('pwd');
+const unlockBtn = document.getElementById('unlockBtn');
+const msg = document.getElementById('msg');
+
+function showGate(){
+  boot.classList.add('hidden');
+  gate.classList.remove('hidden');
+  setTimeout(() => pwd.focus(), 150);
+}
+
+function tryUnlock(){
+  const v = pwd.value.trim();
+  if (v === DEV_PWD) {
+    msg.textContent = '';
+    gate.classList.add('hidden');
+    enterShow();
+  } else {
+    msg.textContent = '密码错误，请重新输入';
+    pwd.value = '';
+    pwd.focus();
+    gate.classList.remove('shake');
+    void gate.offsetWidth;
+    gate.classList.add('shake');
+  }
+}
+unlockBtn.onclick = tryUnlock;
+pwd.addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+
+/* ========== 通过后：日期 + 烟花 ========== */
+const dateLabel = document.getElementById('dateLabel');
+const dateMain = document.getElementById('dateMain');
+const dateSub = document.getElementById('dateSub');
+const panel = document.getElementById('panel');
+const credit = document.getElementById('credit');
+const WEEK = ['周日','周一','周二','周三','周四','周五','周六'];
+let lastDateKey = '', prevDateKey = '';
+
+function pad(n){ return n < 10 ? '0' + n : String(n); }
+function renderDate(){
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth() + 1, d = now.getDate();
+  const key = y + '-' + m + '-' + d;
+  if (key === lastDateKey) return;
+  lastDateKey = key;
+  dateMain.textContent = pad(m) + '.' + pad(d);
+  dateSub.textContent = WEEK[now.getDay()];
+  dateLabel.title = y + '年' + m + '月' + d + '日 ' + WEEK[now.getDay()];
+  if (prevDateKey && window.__onDateChange) window.__onDateChange();
+  prevDateKey = key;
+}
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const btnInteractive = document.getElementById('btnInteractive');
+const btnAuto = document.getElementById('btnAuto');
+
+let w = canvas.width = window.innerWidth;
+let h = canvas.height = window.innerHeight;
+let mode = 'interactive';
+
+class Particle {
+  constructor(x,y,color, vx, vy, type='normal'){
+    this.x=x; this.y=y; this.color=color; this.vx=vx; this.vy=vy;
+    this.alpha=1;
+    this.decay=Math.random()*0.012+0.004;
+    this.type=type; this.gravity=0.04; this.friction=0.98;
+  }
+  update(){
+    this.x+=this.vx; this.y+=this.vy;
+    this.vy+=this.gravity; this.vx*=this.friction;
+    this.alpha-=this.decay;
+  }
+  draw(){
+    ctx.save();
+    ctx.globalAlpha=Math.max(this.alpha,0);
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.type==='spark'?1.5:2,0,Math.PI*2);
+    ctx.fillStyle=this.color; ctx.fill();
+    ctx.restore();
+  }
+}
+
+class Firework {
+  constructor(targetX,targetY){
+    this.x=Math.random()*w*0.3+w*0.35; this.y=h;
+    this.tx=targetX; this.ty=targetY; this.speed=11;
+    this.color=`hsl(${Math.random()*360},80%,65%)`;
+    this.exploded=false; this.particles=[];
+  }
+  update(){
+    if(!this.exploded){
+      const dx=this.tx-this.x, dy=this.ty-this.y;
+      const dist=Math.hypot(dx,dy);
+      if(dist<this.speed) this.explode();
+      else { this.x+=dx/dist*this.speed; this.y+=dy/dist*this.speed; }
+    }else{
+      for(let i=this.particles.length-1;i>=0;i--){
+        this.particles[i].update();
+        if(this.particles[i].alpha<=0) this.particles.splice(i,1);
+      }
+    }
+  }
+  explode(){
+    this.exploded=true;
+    const count=80;
+    for(let i=0;i<count;i++){
+      const angle=Math.PI*2/count*i;
+      const spd=Math.random()*3.2+1.2;
+      this.particles.push(new Particle(this.x,this.y,this.color,Math.cos(angle)*spd,Math.sin(angle)*spd));
+    }
+  }
+  draw(){
+    if(!this.exploded){
+      ctx.beginPath();
+      ctx.arc(this.x,this.y,3,0,Math.PI*2);
+      ctx.fillStyle=this.color; ctx.fill();
+    }else{
+      this.particles.forEach(p=>p.draw());
+    }
+  }
+}
+
+let fireworks = [];
+
+window.__onDateChange = function(){
+  const baseX=Math.random()*w*0.5+w*0.25;
+  fireworks.push(new Firework(baseX,h*0.30));
+  setTimeout(()=>fireworks.push(new Firework(w*0.25+Math.random()*w*0.15,h*0.42)),220);
+  setTimeout(()=>fireworks.push(new Firework(w*0.60+Math.random()*w*0.15,h*0.38)),440);
+};
+
+function setMode(m){
+  mode=m;
+  btnInteractive.className = m==='interactive' ? 'btn-active':'btn-normal';
+  btnAuto.className        = m==='auto'        ? 'btn-active':'btn-normal';
+}
+btnInteractive.onclick=()=>setMode('interactive');
+btnAuto.onclick=()=>setMode('auto');
+
+canvas.onclick=(e)=>{
+  if(mode==='interactive') fireworks.push(new Firework(e.clientX,e.clientY));
+};
+
+function autoLaunch(){
+  if(mode==='auto' && Math.random()<0.025){
+    fireworks.push(new Firework(Math.random()*w, Math.random()*h*0.55));
+  }
+}
+
+function loop(){
+  ctx.fillStyle='rgba(0,0,0,0.075)';
+  ctx.fillRect(0,0,w,h);
+  autoLaunch();
+  for(let i=fireworks.length-1;i>=0;i--){
+    fireworks[i].update(); fireworks[i].draw();
+    if(fireworks[i].exploded && fireworks[i].particles.length===0) fireworks.splice(i,1);
+  }
+  requestAnimationFrame(loop);
+}
+
+function enterShow(){
+  dateLabel.classList.remove('hidden');
+  panel.classList.remove('hidden');
+  credit.classList.remove('hidden');
+  renderDate();
+  setInterval(renderDate,1000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) renderDate(); });
+  window.addEventListener('focus',renderDate);
+  window.addEventListener('pageshow',renderDate);
+  loop();
+}
+
+window.addEventListener('resize',()=>{
+  w=canvas.width=window.innerWidth;
+  h=canvas.height=window.innerHeight;
+});
+</script>
+</body>
+</html>
